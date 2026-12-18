@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tar.gz
+*.log
+.DS_Store
+Thumbs.db
+# Local secrets and signing material never belong in the repo
+.env
+*.pfx
+*.p12

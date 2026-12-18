@@ -1,0 +1,102 @@
+{
+  "name": "litemail",
+  "version": "1.0.0",
+  "description": "A fast, private desktop email client with a Smart Inbox and Claude built in",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --enable-logging",
+    "fix-sandbox": "sudo chown root:root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox",
+    "dist": "electron-builder --linux AppImage deb",
+    "dist:win": "electron-builder --win nsis zip --x64",
+    "install-launcher": "bash scripts/install-launcher.sh",
+    "dist:store": "electron-builder --win appx --x64"
+  },
+  "author": {
+    "name": "LiteMail contributors",
+    "email": "noreply@example.com"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.4",
+    "nodemailer": "^10.6.6"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "LiteMail",
+  "build": {
+    "appId": "io.litemail.app",
+    "productName": "LiteMail",
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json",
+      "LICENSE"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network;Email",
+      "icon": "build/icons",
+      "maintainer": "LiteMail contributors <noreply@example.com>",
+      "synopsis": "Fast, private email client",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "litemail"
+        }
+      },
+      "artifactName": "LiteMail-${version}-linux-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "LiteMail-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LiteMail",
+      "artifactName": "LiteMail-Setup-${version}.${ext}"
+    },
+    "copyright": "Copyright © 2026 LiteMail contributors",
+    "appx": {
+      "applicationId": "LiteMail",
+      "identityName": "LiteMail.Placeholder",
+      "publisher": "CN=00000000-0000-0000-0000-000000000000",
+      "publisherDisplayName": "LiteMail",
+      "displayName": "LiteMail",
+      "backgroundColor": "transparent",
+      "languages": [
+        "en-US"
+      ],
+      "artifactName": "LiteMail-${version}-store.${ext}"
+    }
+  },
+  "homepage": "https://github.com/brainsteamapp/litemail",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/brainsteamapp/litemail.git"
+  }
+}

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; frame-src 'self' about:; script-src 'self'" />
+  <title>LiteMail</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="drag"></div>
+      <button id="composeBtn" class="compose-btn" title="New message (C)"><span data-icon="edit"></span>Compose</button>
+      <nav id="nav"></nav>
+      <div class="side-section-title">Accounts</div>
+      <nav id="accountNav"></nav>
+      <nav id="folderNav"></nav>
+      <div class="side-footer">
+        <button class="ghost" id="settingsBtn" title="Settings"><span data-icon="settings"></span>Settings</button>
+ <button class="ghost icon-only" id="contactsBtn" title="Contacts (G then C)"><span data-icon="users"></span></button>
+        <button class="ghost" id="helpBtn" title="Keyboard shortcuts (?)"><span data-icon="keyboard"></span></button>
+      </div>
+    </aside>
+
+    <section id="listPane">
+      <header class="list-header">
+        <div class="list-title-row">
+          <h1 id="viewTitle">Inbox</h1>
+          <div class="list-tools">
+            <button class="icon-btn ai-icon" id="askBtn" title="Ask Claude about these emails"><span data-icon="sparkles"></span></button>
+            <button class="icon-btn" id="markAllReadBtn" title="Mark all as read"><span data-icon="checkAll"></span></button>
+            <button class="icon-btn" id="refreshBtn" title="Refresh"><span data-icon="refresh"></span></button>
+          </div>
+        </div>
+        <div class="search">
+          <span data-icon="search"></span>
+          <input id="searchInput" type="search" placeholder="Search mail  ( / )" />
+        </div>
+        <div id="errorBar" class="error-bar hidden"></div>
+      </header>
+      <div id="list" tabindex="0"></div>
+    </section>
+
+    <main id="reader">
+      <div class="empty-state" id="readerEmpty">
+        <div class="empty-illustration"><span data-icon="mail"></span></div>
+        <p>Select a message to read</p>
+        <small>Tip: press <kbd>?</kbd> for keyboard shortcuts</small>
+      </div>
+      <div id="readerContent" class="hidden"></div>
+    </main>
+  </div>
+
+  <!-- Welcome -->
+  <div id="welcome" class="overlay hidden">
+    <div class="welcome-card">
+      <div class="logo"><span data-icon="send"></span></div>
+      <h1>Welcome to LiteMail</h1>
+      <p>A fast, smart inbox for Ubuntu. Connect any IMAP account — Gmail, Outlook, iCloud, Fastmail and more.</p>
+      <button class="primary big" id="welcomeAdd">Add an account</button>
+      <button class="ghost" id="welcomeDemo">Try it with demo data</button>
+    </div>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="popoverRoot"></div>
+  <div id="toasts"></div>
+
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

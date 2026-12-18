@@ -1,0 +1,110 @@
+# Builds LiteMail for Windows and Linux. Push a tag like v1.0.0 to build and attach everything to a draft
+# GitHub release (you review it, then press Publish). "Run workflow" on the Actions tab builds without releasing.
+#
+# Optional settings (repository Settings → Secrets and variables → Actions):
+#   Microsoft Store package (.appx), values from Partner Center → your app → Product identity:
+#     variables MS_STORE_IDENTITY_NAME, MS_STORE_PUBLISHER, MS_STORE_PUBLISHER_DISPLAY_NAME
+#   Signing the Windows installer with Azure Artifact Signing (see docs/CODE-SIGNING.md):
+#     variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE, AZURE_SIGNING_PUBLISHER
+#     secrets   AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build AppImage and .deb
+        run: npx electron-builder --linux AppImage deb --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Build installer and zip (signed with Azure Artifact Signing)
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT != '' }}
+        shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: >
+          npx electron-builder --win nsis zip --x64 --publish never
+          -c.win.azureSignOptions.endpoint="${{ vars.AZURE_SIGNING_ENDPOINT }}"
+          -c.win.azureSignOptions.codeSigningAccountName="${{ vars.AZURE_SIGNING_ACCOUNT }}"
+          -c.win.azureSignOptions.certificateProfileName="${{ vars.AZURE_SIGNING_PROFILE }}"
+          -c.win.azureSignOptions.publisherName="${{ vars.AZURE_SIGNING_PUBLISHER }}"
+
+      - name: Build installer and zip (unsigned)
+        if: ${{ vars.AZURE_SIGNING_ACCOUNT == '' }}
+        run: npx electron-builder --win nsis zip --x64 --publish never
+
+      - name: Build Microsoft Store package
+        if: ${{ vars.MS_STORE_IDENTITY_NAME != '' }}
+        shell: bash
+        run: >
+          npx electron-builder --win appx --x64 --publish never
+          -c.appx.identityName="${{ vars.MS_STORE_IDENTITY_NAME }}"
+          -c.appx.publisher="${{ vars.MS_STORE_PUBLISHER }}"
+          -c.appx.publisherDisplayName="${{ vars.MS_STORE_PUBLISHER_DISPLAY_NAME }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ vars.MS_STORE_IDENTITY_NAME != '' }}
+        with:
+          name: microsoft-store
+          path: dist/*.appx
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Checksums
+        run: |
+          cd out
+          find linux windows -type f -exec sha256sum {} + | sed 's#  [^ ]*/#  #' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            out/linux/*
+            out/windows/*
+            out/SHA256SUMS.txt
