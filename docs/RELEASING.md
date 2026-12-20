@@ -30,6 +30,5 @@ set, every run also builds `LiteMail-<version>-store.appx`. It is attached to th
 it and upload it in Partner Center as a new submission.
 
 ## Before the first public release
-- In `package.json`, set the `author` / `build.linux.maintainer` email (the .deb package shows it), for example your GitHub no-reply address.
 - Take fresh screenshots if the UI changed (`screenshot-*.png` in the repository root; the README shows
   `screenshot-light.png`).

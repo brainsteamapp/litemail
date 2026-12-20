@@ -14,7 +14,7 @@
   },
   "author": {
     "name": "LiteMail contributors",
-    "email": "noreply@example.com"
+    "email": "125915022+brainsteamapp@users.noreply.github.com"
   },
   "license": "MIT",
   "dependencies": {
@@ -44,7 +44,7 @@
       ],
       "category": "Network;Email",
       "icon": "build/icons",
-      "maintainer": "LiteMail contributors <noreply@example.com>",
+      "maintainer": "LiteMail contributors <125915022+brainsteamapp@users.noreply.github.com>",
       "synopsis": "Fast, private email client",
       "desktop": {
         "entry": {
