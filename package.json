@@ -1,6 +1,6 @@
 {
   "name": "litemail",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A fast, private desktop email client with a Smart Inbox and Claude built in",
   "main": "src/main/index.js",
   "scripts": {
