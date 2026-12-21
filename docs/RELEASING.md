@@ -14,6 +14,7 @@ so you don't need Windows or wine locally.
 4. Open **Releases**. There is a new **draft** release with:
    - `LiteMail-Setup-1.0.1.exe`: Windows installer
    - `LiteMail-1.0.1-win-x64.zip`: Windows, no install
+   - `LiteMail-1.0.1-mac-arm64.dmg` / `LiteMail-1.0.1-mac-x64.dmg`: Mac (Apple silicon / Intel)
    - `LiteMail-1.0.1-linux-amd64.deb`: Ubuntu/Debian
    - `LiteMail-1.0.1-linux-x86_64.AppImage`: other Linux
    - `SHA256SUMS.txt`: checksums of all of the above

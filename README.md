@@ -1,6 +1,6 @@
 # LiteMail
 
-A fast, private desktop email client for **Windows** and **Linux**, with a Smart Inbox and Claude built in.
+A fast, private desktop email client for **Windows**, **macOS** and **Linux**, with a Smart Inbox and Claude built in.
 It works with any IMAP/SMTP account (Gmail, Outlook, iCloud, Yahoo, Fastmail, or your own server). Your mail
 stays between your computer and your mail server: there is no LiteMail server or account.
 
@@ -13,11 +13,16 @@ Get the latest version from the [Releases page](https://github.com/brainsteamapp
 |---|---|---|
 | Windows 10/11 (64-bit) | `LiteMail-Setup-<version>.exe` | Installer with Start menu entry and uninstaller (recommended) |
 | Windows 10/11 (64-bit) | `LiteMail-<version>-win-x64.zip` | No install: unzip anywhere and run `LiteMail.exe` |
+| Mac with Apple silicon (M1 and later) | `LiteMail-<version>-mac-arm64.dmg` | Open it and drag LiteMail to Applications |
+| Mac with Intel processor | `LiteMail-<version>-mac-x64.dmg` | Same as above |
 | Ubuntu / Debian | `LiteMail-<version>-linux-amd64.deb` | `sudo apt install ./LiteMail-<version>-linux-amd64.deb` |
 | Other Linux | `LiteMail-<version>-linux-x86_64.AppImage` | `chmod +x` it, then run it |
 
 If a release isn't signed yet, Windows may show *"Windows protected your PC"* the first time: click **More info**,
-then **Run anyway**. See [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) for how releases get signed.
+then **Run anyway**. On a Mac, an unsigned release opens the first time with right-click (or Control-click) on
+LiteMail in Applications → **Open** → **Open**; on macOS 15 and later, if there's no Open button, go to **System
+Settings → Privacy & Security** and click **Open Anyway**. See [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) for how
+releases get signed.
 
 No account yet? Click **Try it with demo data** on the welcome screen.
 
@@ -58,6 +63,7 @@ Windows installers, and it is safe to ignore.
 npm run dist          # Linux: AppImage + .deb in dist/
 npm run dist:win      # Windows (run on Windows): installer + zip in dist/
 npm run dist:store    # Windows (run on Windows): Microsoft Store package (.appx)
+npm run dist:mac      # macOS (run on a Mac): .dmg for Apple silicon and Intel
 ```
 Releases are normally built by GitHub Actions; see [docs/RELEASING.md](docs/RELEASING.md).
 
@@ -68,6 +74,13 @@ Releases are normally built by GitHub Actions; see [docs/RELEASING.md](docs/RELE
   use the installer if you want them.
 - If PowerShell refuses to run `npm` ("running scripts is disabled"), run
   `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use **Command Prompt** instead.
+
+### Mac notes
+- Passwords, tokens and your Claude key are kept in the macOS Keychain (macOS may ask once to allow LiteMail to use
+  it; choose **Always Allow**).
+- Closing the window keeps LiteMail running in the Dock so new mail still arrives; quit with **⌘Q**.
+- Shortcuts that use `Ctrl` on Windows and Linux use `⌘` on a Mac, and you drag with `⌥` held to copy.
+- Data lives in `~/Library/Application Support/LiteMail`.
 
 ## Features
 - **Smart Inbox**: groups mail into Pins, People, Notifications and Newsletters. Bulk mail is collapsed into cards with "Mark all read".

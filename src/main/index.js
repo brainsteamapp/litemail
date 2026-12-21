@@ -712,12 +712,44 @@ function createWindow() {
     }
   });
   win.webContents.on('before-input-event', (_e, input) => {
-    if (input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
+    if ((input.control || input.meta) && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools();
   });
+  // On a Mac, closing the window keeps LiteMail running in the dock (new mail still arrives); ⌘Q quits.
+  if (isMac) {
+    win.on('close', (e) => {
+      if (quitting) return;
+      e.preventDefault();
+      if (win.isFullScreen()) {
+        win.once('leave-full-screen', () => win.hide());
+        win.setFullScreen(false);
+      } else win.hide();
+    });
+  }
+}
+
+// macOS needs an app menu: without one, ⌘C / ⌘V / ⌘Q and friends do nothing.
+function macMenu() {
+  return Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    { role: 'editMenu' },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { label: 'LiteMail', accelerator: 'CmdOrCtrl+0', click: () => { win?.show(); win?.focus(); } },
+        { role: 'close' },
+        { role: 'front' },
+      ],
+    },
+  ]);
 }
 
 // Windows shows notifications only for apps with an app ID that matches their Start menu shortcut.
 if (process.platform === 'win32') app.setAppUserModelId('io.litemail.app');
+const isMac = process.platform === 'darwin';
+let quitting = false;
 
 const migratedFrom = migrateFromOldName();
 
@@ -726,7 +758,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
   app.whenReady().then(() => {
-    Menu.setApplicationMenu(null);
+    Menu.setApplicationMenu(isMac ? macMenu() : null);
     state = store.loadState();
     secrets = store.loadSecrets();
     nativeTheme.themeSource = state.settings.theme || 'system';
@@ -743,6 +775,8 @@ if (!app.requestSingleInstanceLock()) {
     setInterval(() => tick().catch(() => {}), 30e3);
     setInterval(() => win?.webContents.send('mail:changed', { reason: 'poll' }), 5 * 60e3);
   });
+  app.on('before-quit', () => { quitting = true; });
+  app.on('activate', () => { if (win) { win.show(); win.focus(); } });
   app.on('will-quit', () => { try { connector?.stop(); } catch {} });
   process.on('exit', () => { try { connector?.stop(); } catch {} });
   app.on('window-all-closed', async () => {

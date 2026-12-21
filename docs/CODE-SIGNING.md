@@ -1,4 +1,4 @@
-# Getting rid of the Windows "Windows protected your PC" warning
+# Getting rid of the "unknown app" warnings (Windows and Mac)
 
 Windows SmartScreen warns about any downloaded program it doesn't recognize. Two things make it trust an app:
 a **code signature** that says who published it, and **reputation**, which a signed publisher builds up as people
@@ -59,3 +59,29 @@ This removes the "Unknown publisher" label and, after enough downloads, the warn
 ## Until then
 Unsigned builds work fine; users see the warning once and click **More info → Run anyway**. The README says so,
 and `SHA256SUMS.txt` in each release lets careful users check that a download wasn't tampered with.
+
+# Mac: Gatekeeper
+
+macOS only opens downloaded apps without a warning if they are signed with an Apple **Developer ID** certificate
+and **notarized** (scanned by Apple). Without that, the release builds are "ad-hoc" signed: they run fine, but the
+first open needs right-click → **Open**, or on macOS 15 and later **System Settings → Privacy & Security → Open
+Anyway**. The README tells users this.
+
+To remove the warning:
+1. Join the **Apple Developer Program** (developer.apple.com/programs, US$99 a year; individuals can join).
+2. On a Mac, in Xcode → Settings → Accounts → Manage Certificates (or on developer.apple.com → Certificates),
+   create a **Developer ID Application** certificate. Export it from Keychain Access as a `.p12` file with a
+   password.
+3. Create an **app-specific password** for your Apple ID at account.apple.com → Sign-In and Security.
+4. Find your **Team ID** at developer.apple.com → Membership details.
+5. In the GitHub repository → Settings → Secrets and variables → Actions:
+   - **Secrets**:
+     - `MAC_CERT_P12`: the `.p12` file as base64 (`base64 -i DeveloperID.p12 | pbcopy` on the Mac, then paste)
+     - `MAC_CERT_PASSWORD`: the `.p12` password
+     - `APPLE_ID`: your Apple ID email
+     - `APPLE_APP_SPECIFIC_PASSWORD`: the password from step 3
+     - `APPLE_TEAM_ID`: the Team ID from step 4
+   - **Variables**: `MAC_SIGNING` = `true`
+
+The next release builds signed and notarized `.dmg` files (notarizing adds a few minutes to the run). Delete the
+`MAC_SIGNING` variable to go back to unsigned builds.

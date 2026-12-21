@@ -10,7 +10,8 @@
     "dist": "electron-builder --linux AppImage deb",
     "dist:win": "electron-builder --win nsis zip --x64",
     "install-launcher": "bash scripts/install-launcher.sh",
-    "dist:store": "electron-builder --win appx --x64"
+    "dist:store": "electron-builder --win appx --x64",
+    "dist:mac": "electron-builder --mac dmg --arm64 --x64"
   },
   "author": {
     "name": "LiteMail contributors",
@@ -92,6 +93,27 @@
         "en-US"
       ],
       "artifactName": "LiteMail-${version}-store.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "build/icon-mac.png",
+      "artifactName": "LiteMail-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "title": "LiteMail ${version}",
+      "artifactName": "LiteMail-${version}-mac-${arch}.${ext}"
     }
   },
   "homepage": "https://github.com/brainsteamapp/litemail",

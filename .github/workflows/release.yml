@@ -1,4 +1,4 @@
-# Builds LiteMail for Windows and Linux. Push a tag like v1.0.0 to build and attach everything to a draft
+# Builds LiteMail for Windows, macOS and Linux. Push a tag like v1.0.0 to build and attach everything to a draft
 # GitHub release (you review it, then press Publish). "Run workflow" on the Actions tab builds without releasing.
 #
 # Optional settings (repository Settings → Secrets and variables → Actions):
@@ -7,6 +7,10 @@
 #   Signing the Windows installer with Azure Artifact Signing (see docs/CODE-SIGNING.md):
 #     variables AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE, AZURE_SIGNING_PUBLISHER
 #     secrets   AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
+#   Signing and notarizing the Mac app (Apple Developer Program, see docs/CODE-SIGNING.md):
+#     variable  MAC_SIGNING = true
+#     secrets   MAC_CERT_P12 (base64 of the Developer ID Application .p12), MAC_CERT_PASSWORD,
+#               APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
 name: Release
 
 on:
@@ -87,9 +91,43 @@ jobs:
           name: microsoft-store
           path: dist/*.appx
 
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Build .dmg (signed and notarized)
+        if: ${{ vars.MAC_SIGNING == 'true' }}
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx electron-builder --mac dmg --arm64 --x64 --publish never
+
+      # Without an Apple certificate the app is "ad-hoc" signed: it runs, but the first open needs
+      # right-click → Open (or System Settings → Privacy & Security → Open Anyway).
+      - name: Build .dmg (unsigned)
+        if: ${{ vars.MAC_SIGNING != 'true' }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --mac dmg --arm64 --x64 --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*.dmg
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, windows]
+    needs: [linux, windows, mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -98,7 +136,7 @@ jobs:
       - name: Checksums
         run: |
           cd out
-          find linux windows -type f -exec sha256sum {} + | sed 's#  [^ ]*/#  #' > SHA256SUMS.txt
+          find linux windows mac -type f -exec sha256sum {} + | sed 's#  [^ ]*/#  #' > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
@@ -107,4 +145,5 @@ jobs:
           files: |
             out/linux/*
             out/windows/*
+            out/mac/*
             out/SHA256SUMS.txt

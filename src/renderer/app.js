@@ -4,6 +4,12 @@
 /* global api */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// Shortcut labels: Ctrl on Windows/Linux, ⌘ on a Mac (the handlers accept both everywhere).
+const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent);
+const kb = (t) => (IS_MAC
+  ? t.replace(/Ctrl \/ Shift\+click/g, '⌘ / ⇧-click').replace(/Ctrl\+click/g, '⌘-click').replace(/Shift\+click/g, '⇧-click').replace(/hold Ctrl/g, 'hold ⌥')
+    .replace(/Ctrl\+Shift\+/g, '⇧⌘').replace(/Ctrl\+/g, '⌘').replace(/Shift\+/g, '⇧')
+  : t);
 
 const S = {
   accounts: [],
@@ -371,7 +377,7 @@ function makeDropTarget(el, onDrop) {
   el.addEventListener('dragover', (e) => {
     if (!S.dragIds) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = e.ctrlKey || e.metaKey ? 'copy' : 'move';
+    e.dataTransfer.dropEffect = e.ctrlKey || e.metaKey || e.altKey ? 'copy' : 'move';
     el.classList.add('drop-hover');
   });
   el.addEventListener('dragleave', () => el.classList.remove('drop-hover'));
@@ -381,7 +387,7 @@ function makeDropTarget(el, onDrop) {
     e.preventDefault();
     const ids = S.dragIds;
     S.dragIds = null;
-    onDrop(ids, e.ctrlKey || e.metaKey);
+    onDrop(ids, e.ctrlKey || e.metaKey || e.altKey);
   });
 }
 
@@ -844,7 +850,7 @@ function renderBulk() {
         ${S.visibleIds.some((x) => !S.selection.has(x)) ? `<button data-b="all">Select all ${S.visibleIds.length}</button><span>·</span>` : ''}
         <button data-b="clear">Clear selection</button>
       </div>
-      <p class="bulk-tip">Ctrl+click or Shift+click to change the selection. Drag the messages onto a folder to move them (hold Ctrl to copy).</p>
+      <p class="bulk-tip">${kb('Ctrl+click or Shift+click to change the selection. Drag the messages onto a folder to move them (hold Ctrl to copy).')}</p>
     </div>`;
   $$('[data-b]', rc).forEach((b) => (b.onclick = () => bulkAction(b.dataset.b, b)));
 }
@@ -1094,7 +1100,7 @@ function renderReaderToolbar() {
       ${S.view !== 'sent' && S.view !== 'drafts' ? `<button class="tb" data-r="sortSender" data-popover-anchor title="Show this sender in People, Notifications or Newsletters (M)">${icon(SECTIONS.find((s) => s[0] === m.category)?.[1] || 'users')}</button>` : ''}
       ${aiOn() ? `<button class="tb ai-tb" data-r="summarize" title="Summarize with Claude (S)">${icon('sparkles')}Summarize</button>` : ''}
       <div class="right">
-        <button class="tb" data-r="print" data-popover-anchor title="Print or save as PDF (Ctrl+P)">${icon('printer')}</button>
+        <button class="tb" data-r="print" data-popover-anchor title="Print or save as PDF (${kb('Ctrl+P')})">${icon('printer')}</button>
         <button class="tb" data-r="reply" title="Reply (R)">${icon('reply')}</button>
         <button class="tb" data-r="replyAll" title="Reply all (A)">${icon('replyAll')}</button>
         <button class="tb" data-r="forward" title="Forward (F)">${icon('forward')}</button>
@@ -1210,7 +1216,7 @@ function quickReplyHTML() {
       <button class="chip" data-qr="Let me get back to you on this.">Let me get back to you</button>
       ${aiOn() ? `<button class="chip ai-chip" id="qrSuggest">${icon('sparkles', 14)}Suggest replies</button><button class="chip ai-chip" id="qrDraft">${icon('sparkles', 14)}Draft with Claude</button>` : ''}
     </div>
-    <div class="qr-box"><textarea id="qrText" rows="1" placeholder="Quick reply to ${esc(senderName(S.current.msg.from))}…  (Ctrl+Enter to send)"></textarea>
+    <div class="qr-box"><textarea id="qrText" rows="1" placeholder="Quick reply to ${esc(senderName(S.current.msg.from))}…  (${kb('Ctrl+Enter')} to send)"></textarea>
       <button class="send-icon-btn" id="qrSend" title="Send" disabled>${icon('send', 16)}</button></div>
   </div>`;
 }
@@ -1351,7 +1357,7 @@ async function printCurrent(pdf = false) {
 
 function printMenu(anchor) {
   const p = openPopover(anchor, `
-    <button class="opt" data-p="print" data-autofocus>${icon('printer')}Print…<span class="when">Ctrl+P</span></button>
+    <button class="opt" data-p="print" data-autofocus>${icon('printer')}Print…<span class="when">${kb('Ctrl+P')}</span></button>
     <button class="opt" data-p="pdf">${icon('download')}Save as PDF…</button>`);
   $$('.opt', p).forEach((b) => (b.onclick = () => { closePopover(); printCurrent(b.dataset.p === 'pdf'); }));
 }
@@ -1525,9 +1531,9 @@ function openComposer(opts = {}) {
       <div class="cfield ${showCc ? '' : 'hidden'}" id="cBccRow"><label>Bcc</label><input id="cBcc" value="${esc(opts.bcc || '')}"></div>
       <div class="cfield"><label>Subject</label><input id="cSubject" value="${esc(opts.subject || '')}"></div>
       <div class="editor-tools">
-        <button data-cmd="bold" title="Bold (Ctrl+B)">${icon('bold')}</button>
-        <button data-cmd="italic" title="Italic (Ctrl+I)">${icon('italic')}</button>
-        <button data-cmd="underline" title="Underline (Ctrl+U)">${icon('underline')}</button>
+        <button data-cmd="bold" title="Bold (${kb('Ctrl+B')})">${icon('bold')}</button>
+        <button data-cmd="italic" title="Italic (${kb('Ctrl+I')})">${icon('italic')}</button>
+        <button data-cmd="underline" title="Underline (${kb('Ctrl+U')})">${icon('underline')}</button>
         <button data-cmd="insertUnorderedList" title="Bullet list">${icon('list')}</button>
         <button data-cmd="createLink" title="Insert link">${icon('link')}</button>
         <button id="cAttach" title="Attach files">${icon('paperclip')}</button>
@@ -1538,7 +1544,7 @@ function openComposer(opts = {}) {
     </div>
     <div class="modal-foot">
       <span class="form-error" id="cErr"></span>
-      <small style="color:var(--text-3)">Ctrl+Enter to send</small>
+      <small style="color:var(--text-3)">${kb('Ctrl+Enter')} to send</small>
       <div class="split"><button class="primary" id="cSend">${'Send'}</button><button class="primary" id="cLater" data-popover-anchor title="Send later">${icon('sendLater', 16)}</button></div>
     </div>`,
     { cls: 'composer' }
@@ -2285,7 +2291,7 @@ function shortcutsModal() {
     ['G then I', 'Go to Inbox'], ['G then C', 'Contacts'], ['G then S', 'Go to Sent'], ['Ctrl+Enter', 'Send'], ['Esc', 'Close / clear'],
   ];
   openModal(`<div class="modal-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
-    <div class="modal-body"><div class="shortcuts">${rows.map(([k, d]) => `<kbd>${k}</kbd><span>${d}</span>`).join('')}</div></div>`);
+    <div class="modal-body"><div class="shortcuts">${rows.map(([k, d]) => `<kbd>${kb(k)}</kbd><span>${kb(d)}</span>`).join('')}</div></div>`);
 }
 
 /* ---------- keyboard ---------- */
