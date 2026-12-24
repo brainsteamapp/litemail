@@ -113,6 +113,10 @@ Releases are normally built by GitHub Actions; see [docs/RELEASING.md](docs/RELE
   (`Ctrl+Shift+P`) writes a PDF straight to a file. Blocked remote images stay blocked in the printout too.
 - **Send Later** and **Undo Send** (you get 5 seconds to cancel).
 - **Quick replies** under every email, plus a full composer with formatting, attachments and Cc/Bcc.
+- **HTML signatures** (Settings → Signature): design one with bold, links, colours and your logo, or paste a
+  signature from a website or another email app, or edit the HTML directly. Give each account its own signature
+  (or none), and choose whether replies and forwards get it. Images are sent inside the email, so they show even
+  where web images are blocked. Unsafe code in pasted signatures (scripts, forms, tracking styles) is removed.
 - **One-click unsubscribe** for newsletters.
 - **Privacy**: remote images can be blocked, and email HTML runs in a sandboxed, script-free frame.
 - **Desktop notifications** for new mail from people (pushed in real time with IMAP IDLE).
@@ -226,6 +230,7 @@ src/main/demo.js        In-memory demo account
 src/main/contacts.js    Contacts learned from your mail, autocomplete ranking
 src/main/connector.js   Claude connector: local API (127.0.0.1, token) and the tools behind it
 src/main/migrate.js     One-time copy of data from the app's earlier name (Spark Mail)
+src/main/signature.js   Signatures when sending: per-account choice, embedding images as inline attachments
 src/connector/mcp-server.js  The MCP server Claude apps launch (no dependencies; forwards to the app)
 src/main/presets.js     Provider server presets
 src/renderer/           UI (plain HTML/CSS/JS, no build step needed)

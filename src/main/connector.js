@@ -4,6 +4,7 @@
 // only this user can read. Nothing here sends mail unless the "send without review" setting is on;
 // otherwise drafts open in the LiteMail composer for the user to check and send.
 const http = require('http');
+const { block: signatureBlock } = require('./signature');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -328,8 +329,13 @@ function createConnector(ctx) {
         const when = d.reply.quote.date ? new Date(d.reply.quote.date).toUTCString() : '';
         text += `\n\nOn ${when}, ${d.reply.quote.from} wrote:\n` + d.reply.quote.text.split('\n').map((l) => `> ${l}`).join('\n');
       }
+      // Add the user's signature, as LiteMail's composer would.
+      const sig = signatureBlock(ctx.settings(), d.accountId, { reply: !!d.reply });
+      const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const extra = sig ? { html: `<div style="font-family:system-ui,sans-serif;font-size:14px"><div>${esc(d.body).replace(/\n/g, '<br>')}</div>${sig.html}${text.length > d.body.length ? `<br><div>${esc(text.slice(d.body.length).trim()).replace(/\n/g, '<br>')}</div>` : ''}</div>` } : {};
+      if (sig) text = `${d.body}\n\n${sig.text}${text.slice(d.body.length)}`;
       await ctx.sendNow(d.accountId, {
-        to: d.to, cc: d.cc || undefined, bcc: d.bcc || undefined, subject: d.subject, text,
+        to: d.to, cc: d.cc || undefined, bcc: d.bcc || undefined, subject: d.subject, text, ...extra,
         ...(d.reply ? { inReplyTo: d.reply.inReplyTo, references: d.reply.references } : {}),
       });
       if (d.reply) {

@@ -486,3 +486,33 @@ body.dragging-mail #nav [data-view="junk"], body.dragging-mail #accountNav [data
 .conn-activity small { color: var(--text-3); white-space: nowrap; }
 .conn-path { display: block; margin: -2px 0 6px; word-break: break-all; font-family: ui-monospace, monospace; }
 .acc-row small.needs { color: var(--danger); }
+
+/* Signatures. Signatures are designed for a white email page, so they're always shown on one. */
+.modal.sig-modal { width: min(720px, 94vw); }
+.sig-modal .editor-tools { padding: 0 0 8px; border-bottom: 0; align-items: center; }
+.sig-txt { font-size: 12.5px; font-weight: 600; padding: 5px 8px !important; }
+.sig-src { margin-left: auto; font-family: ui-monospace, monospace; }
+.sig-src.on { background: var(--accent) !important; color: #fff !important; }
+.sig-color { display: inline-flex; align-items: center; padding: 3px 5px; border-radius: 6px; cursor: pointer; }
+.sig-color:hover { background: var(--bg-hover); }
+.sig-color input { width: 20px; height: 20px; padding: 0; border: 0; background: none; cursor: pointer; }
+.sig-paper { background: #fff; color: #1c1c1e; border: 1px solid var(--border); border-radius: 10px; font-family: system-ui, sans-serif; font-size: 14px; line-height: 1.45; }
+.sig-paper a { color: #1a5fd6; }
+.sig-editor { min-height: 180px; max-height: 50vh; padding: 14px 16px; }
+.sig-editor:empty::before { color: #8e8e93; }
+.sig-editor img { cursor: pointer; }
+.sig-editor img:hover { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sig-src-box { display: block; width: 100%; min-height: 220px; max-height: 50vh; border: 0; border-radius: 10px; padding: 12px 14px; resize: vertical; font: 12.5px/1.5 ui-monospace, monospace; background: #fbfbfd; color: #1c1c1e; outline: none; }
+.sig-modal .hint { display: block; margin-top: 8px; }
+.sig-preview { padding: 12px 14px; margin-bottom: 10px; max-height: 240px; overflow: auto; }
+.sig-preview img { max-width: 100%; height: auto; }
+.sig-empty { color: var(--text-3); font-size: 13px; padding: 4px 0 10px; }
+.sig-actions { align-items: center; margin-bottom: 8px; }
+.sig-actions > * { flex: 0 0 auto; }
+.form-error.warn { color: #b26a00; }
+.popover .opt.danger { color: var(--danger); }
+.popover .opt.danger:hover { background: var(--danger); color: #fff; }
+@media (prefers-color-scheme: dark) {
+  .editor .sm-sig { background: #fff; color: #1c1c1e; border-radius: 8px; padding: 8px 10px; display: inline-block; }
+  .sig-src-box { background: #f4f4f6; }
+}

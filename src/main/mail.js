@@ -1,5 +1,6 @@
 // IMAP/SMTP account wrapper: list, read, flag, move, search, send, watch for new mail.
 const { ImapFlow } = require('imapflow');
+const { embedDataImages } = require('./signature');
 const nodemailer = require('nodemailer');
 const { simpleParser } = require('mailparser');
 const { categorize } = require('./categorize');
@@ -544,6 +545,7 @@ class MailAccount {
   }
 
   async send(msg) {
+    const { html, attachments: inline } = embedDataImages(msg.html);
     const mail = {
       from: { name: this.cfg.name || '', address: this.cfg.email },
       to: msg.to,
@@ -551,10 +553,10 @@ class MailAccount {
       bcc: msg.bcc || undefined,
       subject: msg.subject,
       text: msg.text,
-      html: msg.html,
+      html: msg.html ? html : undefined,
       inReplyTo: msg.inReplyTo || undefined,
       references: msg.references || undefined,
-      attachments: (msg.attachments || []).map((a) => ({ filename: a.filename, path: a.path })),
+      attachments: [...(msg.attachments || []).map((a) => ({ filename: a.filename, path: a.path })), ...inline],
     };
     const t = await this.transport();
     let info;

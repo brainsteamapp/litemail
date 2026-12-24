@@ -1232,7 +1232,7 @@ function wireQuickReply() {
     const text = ta.value.trim();
     if (!text) return;
     const draft = buildReply('reply');
-    const html = `<div>${esc(text).replace(/\n/g, '<br>')}</div>${signatureHTML()}${draft.quoteHtml}`;
+    const html = `<div>${esc(text).replace(/\n/g, '<br>')}</div>${signatureHTML(draft.accountId, { reply: true })}${draft.quoteHtml}`;
     queueSend(draft.accountId, {
       to: draft.to, cc: draft.cc, subject: draft.subject,
       html, text: htmlToText(html),
@@ -1437,15 +1437,347 @@ function parseMailto(href) {
 }
 
 /* ---------- composing ---------- */
-function signatureHTML() {
-  const sig = (S.settings.signature || '').trim();
-  return sig ? `<br><div class="signature">--<br>${esc(sig).replace(/\n/g, '<br>')}</div>` : '';
+/* ---------- signatures ---------- */
+// settings.signatures = { default: html, accounts: { [id]: { mode: 'own' | 'none', html } }, replies, dashes }.
+// The older single plain-text settings.signature is used as the default until the new setting is saved.
+function sigConfig() {
+  const s = S.settings.signatures;
+  if (s) return { default: '', accounts: {}, replies: true, dashes: false, ...s, accounts: { ...(s.accounts || {}) } };
+  const old = (S.settings.signature || '').trim();
+  return { default: old ? esc(old).replace(/\n/g, '<br>') : '', accounts: {}, replies: true, dashes: !!old };
+}
+const sigHasContent = (html) => {
+  if (!html) return false;
+  const f = inertFragment(html);
+  return !!f.querySelector('img') || f.textContent.trim() !== '';
+};
+function signatureFor(accountId, { reply = false } = {}) {
+  const c = sigConfig();
+  if (reply && !c.replies) return '';
+  const own = c.accounts[accountId];
+  const html = !own ? c.default : own.mode === 'none' ? '' : own.html;
+  const clean = sanitizeSignature(html || '');
+  return sigHasContent(clean) ? clean : '';
+}
+function signatureHTML(accountId, opts) {
+  const sig = signatureFor(accountId, opts);
+  return sig ? `<div class="sm-sig" style="margin-top:16px">${sigConfig().dashes ? '-- <br>' : ''}${sig}</div>` : '';
 }
 
+// Signatures are often pasted from websites or other mail apps, so keep only harmless formatting: no scripts,
+// forms, frames, event handlers or style sheets, and only web, mailto: and tel: links.
+const SIG_DROP = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'noscript', 'template', 'svg', 'math', 'head', 'title', 'meta', 'link', 'base', 'form', 'input', 'button', 'select', 'textarea', 'option', 'video', 'audio', 'canvas', 'picture', 'source']);
+const SIG_TAGS = new Set(['a', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'br', 'p', 'div', 'span', 'font', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'col', 'colgroup', 'ul', 'ol', 'li', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'small', 'big', 'sup', 'sub', 'center', 'blockquote', 'pre', 'code']);
+const SIG_ATTRS = new Set(['href', 'src', 'alt', 'title', 'width', 'height', 'style', 'align', 'valign', 'color', 'face', 'size', 'bgcolor', 'border', 'cellpadding', 'cellspacing', 'colspan', 'rowspan', 'dir']);
+const sigUrl = (u, img) => {
+  const v = String(u || '').trim();
+  return (img ? /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/i : /^(https?:\/\/|mailto:|tel:)/i).test(v) ? v : '';
+};
+const sigStyle = (css) => css.split(';').map((x) => x.trim())
+  .filter((x) => /^[a-z-]+\s*:/i.test(x) && !/url\s*\(|expression|javascript:|@import|behavior|binding|^\s*position\s*:/i.test(x))
+  .join('; ');
+// A <template>'s content is inert: nothing in it loads or runs, not even for a moment.
+const inertFragment = (html) => { const t = document.createElement('template'); t.innerHTML = html || ''; return t.content; };
+function sanitizeSignature(html) {
+  // Drop on…= handler attributes before parsing, so the browser never even sees one; the walk below
+  // then removes everything else that isn't allowed.
+  const root = inertFragment(String(html || '').replace(/[\s/"']on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ' '));
+  const walk = (node) => {
+    for (const el of [...node.childNodes]) {
+      if (el.nodeType === Node.TEXT_NODE) continue;
+      if (el.nodeType !== Node.ELEMENT_NODE) { el.remove(); continue; }
+      const tag = el.tagName.toLowerCase();
+      if (SIG_DROP.has(tag)) { el.remove(); continue; }
+      walk(el);
+      if (!SIG_TAGS.has(tag)) { el.replaceWith(...el.childNodes); continue; }
+      for (const a of [...el.attributes]) {
+        const n = a.name.toLowerCase();
+        let v = SIG_ATTRS.has(n) ? a.value : '';
+        if (n === 'href') v = tag === 'a' ? sigUrl(v, false) : '';
+        else if (n === 'src') v = tag === 'img' ? sigUrl(v, true) : '';
+        else if (n === 'style') v = sigStyle(v);
+        if (v) el.setAttribute(a.name, v); else el.removeAttribute(a.name);
+      }
+      if (tag === 'img' && !el.getAttribute('src')) el.remove();
+    }
+  };
+  walk(root);
+  const out = document.createElement('div');
+  out.append(root);
+  return out.innerHTML.trim();
+}
+
+// Images picked from a file or pasted are shrunk to signature size and stored in the signature itself;
+// they're sent as inline attachments, so they show up even where web images are blocked.
+const SIG_IMG_MAX = { w: 600, h: 300 };
+function imageFileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpe?g|gif|webp)$/i.test(file.type)) return reject(new Error('Use a PNG, JPEG, GIF or WebP image'));
+    if (file.size > 10 * 1024 * 1024) return reject(new Error('That image is over 10 MB; use a smaller one'));
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, SIG_IMG_MAX.w / img.naturalWidth, SIG_IMG_MAX.h / img.naturalHeight);
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+      const c = document.createElement('canvas');
+      // Store at up to twice the shown size, so it stays sharp on high-resolution screens.
+      const k2 = Math.min(2, img.naturalWidth / w);
+      c.width = Math.round(w * k2); c.height = Math.round(h * k2);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const jpeg = /jpe?g/i.test(file.type);
+      resolve({ src: c.toDataURL(jpeg ? 'image/jpeg' : 'image/png', 0.9), width: w, height: h });
+    };
+    img.onerror = () => reject(new Error('Couldn’t read that image'));
+    // Read as a data: address (the app's security policy doesn't allow blob: images).
+    const fr = new FileReader();
+    fr.onload = () => { img.src = fr.result; };
+    fr.onerror = () => reject(new Error('Couldn’t read that image'));
+    fr.readAsDataURL(file);
+  });
+}
+const sigSize = (html) => new Blob([html]).size;
+
+function signatureEditor({ title, html, onSave }) {
+  let source = false;
+  const { el, close } = openModal(`
+    <div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close title="Cancel">${icon('x')}</button></div>
+    <div class="modal-body">
+      <div class="editor-tools">
+        <button data-scmd="bold" title="Bold (${kb('Ctrl+B')})">${icon('bold')}</button>
+        <button data-scmd="italic" title="Italic (${kb('Ctrl+I')})">${icon('italic')}</button>
+        <button data-scmd="underline" title="Underline (${kb('Ctrl+U')})">${icon('underline')}</button>
+        <button data-scmd="createLink" title="Insert link">${icon('link')}</button>
+        <button id="sigImg" title="Insert image" data-popover-anchor>${icon('image')}</button>
+        <label class="sig-color" title="Text colour"><input type="color" id="sigColor" value="#1c1c1e"></label>
+        <button data-scmd="removeFormat" title="Clear formatting" class="sig-txt">Clear</button>
+        <button id="sigSrc" class="sig-txt sig-src" title="Edit the HTML directly">HTML</button>
+      </div>
+      <div class="sig-paper"><div class="editor sig-editor" id="sigEd" contenteditable="true" data-placeholder="Your name, title, phone, links… Paste a signature from a website or another email app, or design one here."></div>
+      <textarea id="sigSrcBox" class="sig-src-box hidden" spellcheck="false"></textarea></div>
+      <input type="file" id="sigFile" accept="image/png,image/jpeg,image/gif,image/webp" class="hidden">
+      <small class="hint" id="sigHint">Click an image to resize or remove it.</small>
+    </div>
+    <div class="modal-foot">
+      <span class="form-error" id="sigErr"></span>
+      <button class="secondary" data-close>Cancel</button>
+      <button class="primary" id="sigSave">Save</button>
+    </div>`, { cls: 'sig-modal' });
+  const ed = $('#sigEd', el);
+  const box = $('#sigSrcBox', el);
+  const err = $('#sigErr', el);
+  ed.innerHTML = sanitizeSignature(html);
+  const current = () => sanitizeSignature(source ? box.value : ed.innerHTML);
+  const checkSize = () => {
+    const kbs = Math.round(sigSize(current()) / 1024);
+    err.textContent = kbs > 2048 ? `The signature is ${kbs} KB; remove an image or use smaller ones (2 MB at most).`
+      : kbs > 400 ? `Heads-up: at ${kbs} KB, this signature adds that much to every email.` : '';
+    err.classList.toggle('warn', kbs <= 2048 && kbs > 400);
+    return kbs <= 2048;
+  };
+  let savedRange = null;
+  const keepSel = () => { const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); };
+  const restoreSel = () => {
+    ed.focus();
+    const s = getSelection();
+    s.removeAllRanges();
+    if (savedRange) s.addRange(savedRange);
+    else { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); s.addRange(r); }
+  };
+  ed.addEventListener('keyup', keepSel);
+  ed.addEventListener('mouseup', keepSel);
+  ed.addEventListener('input', () => { keepSel(); checkSize(); });
+  const insertHtml = (h) => { restoreSel(); document.execCommand('insertHTML', false, h); keepSel(); checkSize(); };
+  const insertImage = async (file) => {
+    try {
+      const im = await imageFileToDataUrl(file);
+      insertHtml(`<img src="${im.src}" width="${im.width}" height="${im.height}" alt="">`);
+    } catch (e) { toast(e.message, { error: true }); }
+  };
+  // Pasting keeps the formatting (minus anything unsafe); pasted image files become embedded images.
+  ed.addEventListener('paste', (e) => {
+    const cd = e.clipboardData;
+    const file = [...(cd?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); keepSel(); insertImage(file); return; }
+    const h = cd?.getData('text/html');
+    if (h) { e.preventDefault(); keepSel(); insertHtml(sanitizeSignature(h.replace(/<!--(Start|End)Fragment-->/g, ''))); }
+  });
+  ed.addEventListener('drop', (e) => {
+    const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (file) { e.preventDefault(); insertImage(file); }
+  });
+  $$('[data-scmd]', el).forEach((b) => (b.onmousedown = (e) => {
+    e.preventDefault();
+    if (source) return;
+    const cmd = b.dataset.scmd;
+    if (cmd !== 'createLink') { document.execCommand(cmd); keepSel(); return; }
+    const sel = getSelection();
+    if (!sel || sel.isCollapsed || !ed.contains(sel.anchorNode)) return toast('Select some text first, then add a link');
+    const range = sel.getRangeAt(0);
+    const p = openPopover(b, `<div class="ptitle">Link to</div><div class="custom" style="border:0"><input id="sigLink" placeholder="https://… or name@example.com" data-autofocus><button class="primary">Add</button></div>`);
+    const input = $('#sigLink', p);
+    const apply = () => {
+      let url = input.value.trim();
+      if (!url) return;
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(url)) url = 'mailto:' + url;
+      else if (/^\+?[\d\s().-]{6,}$/.test(url)) url = 'tel:' + url.replace(/[^\d+]/g, '');
+      else if (!/^(https?|mailto|tel):/i.test(url)) url = 'https://' + url;
+      closePopover();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.execCommand('createLink', false, url);
+      keepSel();
+    };
+    $('.primary', p).onclick = apply;
+    input.onkeydown = (ev) => { if (ev.key === 'Enter') apply(); };
+  }));
+  const color = $('#sigColor', el);
+  color.onmousedown = keepSel;
+  color.oninput = () => { if (source) return; restoreSel(); document.execCommand('foreColor', false, color.value); keepSel(); };
+  $('#sigImg', el).onclick = (e) => {
+    if (source) return;
+    keepSel();
+    const p = openPopover(e.currentTarget, `<button class="opt" id="sigImgFile">${icon('image')}From a file on this computer…</button>
+      <div class="ptitle">Or from a web address</div>
+      <div class="custom" style="border:0"><input id="sigImgUrl" placeholder="https://example.com/logo.png"><button class="primary">Add</button></div>
+      <small class="hint" style="display:block;padding:0 10px 8px;max-width:300px">Images from a file are sent with each email, so they always show. Web images may be hidden until the reader allows them.</small>`);
+    $('#sigImgFile', p).onclick = () => { closePopover(); $('#sigFile', el).click(); };
+    const url = $('#sigImgUrl', p);
+    const add = () => {
+      const u = sigUrl(url.value.trim(), true);
+      if (!/^https?:/i.test(u)) return toast('Enter an image address that starts with https://', { error: true });
+      closePopover();
+      insertHtml(`<img src="${esc(u)}" alt="" style="max-width:${SIG_IMG_MAX.w}px">`);
+    };
+    $('.primary', p).onclick = add;
+    url.onkeydown = (ev) => { if (ev.key === 'Enter') add(); };
+  };
+  $('#sigFile', el).onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) insertImage(f); };
+  // Click an image to resize or remove it.
+  ed.addEventListener('click', (e) => {
+    const img = e.target.closest('img');
+    if (!img) return;
+    const w0 = Number(img.getAttribute('width')) || img.naturalWidth || img.width;
+    const h0 = Number(img.getAttribute('height')) || img.naturalHeight || img.height;
+    const p = openPopover(img, `<div class="ptitle">Image size</div>
+      ${[['Small', 0.5], ['Medium', 0.75], ['Large', 1]].map(([l, k]) => `<button class="opt" data-k="${k}">${l}</button>`).join('')}
+      <button class="opt danger" id="sigImgDel">${icon('trash')}Remove image</button>`);
+    // Sizes are relative to the size the image had when it was added (kept on the element).
+    img.dataset.w = img.dataset.w || w0; img.dataset.h = img.dataset.h || h0;
+    $$('[data-k]', p).forEach((b) => (b.onclick = () => {
+      const k = Number(b.dataset.k);
+      img.setAttribute('width', Math.round(img.dataset.w * k));
+      img.setAttribute('height', Math.round(img.dataset.h * k));
+      closePopover();
+    }));
+    $('#sigImgDel', p).onclick = () => { img.remove(); closePopover(); checkSize(); };
+  });
+  $('#sigSrc', el).onclick = () => {
+    source = !source;
+    if (source) { box.value = sanitizeSignature(ed.innerHTML); } else { ed.innerHTML = sanitizeSignature(box.value); }
+    box.classList.toggle('hidden', !source);
+    ed.classList.toggle('hidden', source);
+    $('#sigSrc', el).classList.toggle('on', source);
+    $('#sigHint', el).textContent = source ? 'Paste or edit HTML here. Scripts, forms and style sheets are removed when you save; inline styles are kept.' : 'Click an image to resize or remove it.';
+    (source ? box : ed).focus();
+  };
+  box.addEventListener('input', checkSize);
+  $('#sigSave', el).onclick = () => {
+    if (!checkSize()) return;
+    const out = current().replace(/\sdata-[wh]="[^"]*"/g, '');
+    close();
+    onSave(sigHasContent(out) ? out : '');
+  };
+  checkSize();
+  setTimeout(() => {
+    ed.focus();
+    const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+  }, 0);
+}
+
+// The Signature part of Settings.
+function renderSignatureSettings(box) {
+  let target = box.dataset.target || 'default';
+  if (target !== 'default' && !accountOf(target)) target = 'default';
+  const c = sigConfig();
+  const save = async (patch) => {
+    const next = { ...sigConfig(), ...patch };
+    S.settings = await api.setSettings({ signatures: next });
+    renderSignatureSettings(box);
+  };
+  const preview = (html) => html
+    ? `<div class="sig-paper sig-preview">${sanitizeSignature(html)}</div>`
+    : '<div class="sig-empty">No signature yet.</div>';
+  const accs = S.accounts.filter((a) => !a.demo || S.accounts.length === 1);
+  const label = (a) => {
+    const own = c.accounts[a.id];
+    return `${a.email}: ${!own ? 'default signature' : own.mode === 'none' ? 'no signature' : 'its own signature'}`;
+  };
+  const own = target === 'default' ? null : c.accounts[target];
+  const mode = target === 'default' ? 'default' : !own ? 'inherit' : own.mode;
+  const html = target === 'default' ? c.default : own?.mode === 'own' ? own.html : '';
+  box.innerHTML = `
+    ${accs.length > 1 || target !== 'default' ? `<div class="field"><label>Signature for</label><select id="sSigFor">
+      <option value="default"${target === 'default' ? ' selected' : ''}>Default (all accounts)</option>
+      ${accs.map((a) => `<option value="${esc(a.id)}"${a.id === target ? ' selected' : ''}>${esc(label(a))}</option>`).join('')}
+    </select></div>` : ''}
+    ${target !== 'default' ? `<div class="field"><select id="sSigMode">
+      <option value="inherit"${mode === 'inherit' ? ' selected' : ''}>Use the default signature</option>
+      <option value="own"${mode === 'own' ? ' selected' : ''}>Use a different signature for this account</option>
+      <option value="none"${mode === 'none' ? ' selected' : ''}>No signature for this account</option>
+    </select></div>` : ''}
+    ${mode === 'inherit' ? preview(c.default) : mode === 'none' ? '' : `${preview(html)}
+      <div class="row sig-actions"><button class="secondary" id="sSigEdit">${html ? 'Edit signature…' : 'Create signature…'}</button>
+      ${html ? '<button class="danger-link" id="sSigDel">Remove</button>' : ''}</div>`}
+    <label class="check"><input type="checkbox" id="sSigReplies" ${c.replies ? 'checked' : ''}> Add the signature to replies and forwards</label>
+    <label class="check"><input type="checkbox" id="sSigDashes" ${c.dashes ? 'checked' : ''}> Put a “--” line above the signature</label>`;
+  box.dataset.target = target;
+  const forSel = $('#sSigFor', box);
+  if (forSel) forSel.onchange = () => { box.dataset.target = forSel.value; renderSignatureSettings(box); };
+  const modeSel = $('#sSigMode', box);
+  if (modeSel) modeSel.onchange = () => {
+    const accounts = { ...c.accounts };
+    if (modeSel.value === 'inherit') delete accounts[target];
+    else accounts[target] = { mode: modeSel.value, html: accounts[target]?.html || (modeSel.value === 'own' ? c.default : '') };
+    save({ accounts });
+  };
+  const setHtml = (h) => {
+    if (target === 'default') return save({ default: h });
+    save({ accounts: { ...c.accounts, [target]: { mode: 'own', html: h } } });
+  };
+  const edit = $('#sSigEdit', box);
+  if (edit) edit.onclick = () => signatureEditor({
+    title: target === 'default' ? 'Signature' : `Signature for ${accountOf(target).email}`,
+    html,
+    onSave: setHtml,
+  });
+  const del = $('#sSigDel', box);
+  if (del) del.onclick = () => { if (confirm('Remove this signature?')) setHtml(''); };
+  $('#sSigReplies', box).onchange = (e) => save({ replies: e.target.checked });
+  $('#sSigDashes', box).onchange = (e) => save({ dashes: e.target.checked });
+}
+
+// Plain-text version of an email body: block elements (paragraphs, table rows, list items) start new lines.
+const TEXT_BLOCKS = /^(DIV|P|TR|LI|TABLE|UL|OL|H[1-6]|BLOCKQUOTE|PRE|HR|CENTER)$/;
 function htmlToText(html) {
-  const d = document.createElement('div');
-  d.innerHTML = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(div|p|blockquote|li)>/gi, '\n');
-  return d.textContent.replace(/\n{3,}/g, '\n\n').trim();
+  let out = '';
+  const nl = () => { if (out && !out.endsWith('\n')) out += '\n'; };
+  const walk = (node) => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === Node.TEXT_NODE) { out += n.textContent.replace(/[ \t\r\n]+/g, ' '); continue; }
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      const tag = n.tagName;
+      if (tag === 'BR') { out += '\n'; continue; }
+      if (tag === 'IMG') { if (n.alt) out += n.alt; continue; }
+      if (tag === 'STYLE' || tag === 'SCRIPT') continue;
+      const block = TEXT_BLOCKS.test(tag);
+      if (block) nl();
+      walk(n);
+      if (tag === 'TD' || tag === 'TH') out += '  ';
+      if (block) nl();
+    }
+  };
+  walk(inertFragment(html));
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function buildReply(kind) {
@@ -1551,7 +1883,8 @@ function openComposer(opts = {}) {
   );
   const ed = $('#cBody', el);
   // The editable body is the user's text, followed by a tail holding the signature and quoted message.
-  const tailHtml = opts.fromScheduled ? '' : signatureHTML() + (opts.quoteHtml || '');
+  const isReply = !!(opts.quoteHtml || opts.inReplyTo);
+  const tailHtml = opts.fromScheduled ? '' : signatureHTML(accountId, { reply: isReply }) + (opts.quoteHtml || '');
   ed.innerHTML = `<div>${opts.bodyHtml || '<br>'}</div>` + (tailHtml ? `<div class="sm-tail">${tailHtml}</div>` : '');
   const userNodes = () => { const out = []; for (const n of ed.childNodes) { if (n.classList?.contains('sm-tail')) break; out.push(n); } return out; };
   const userText = () => { const d = document.createElement('div'); userNodes().forEach((n) => d.appendChild(n.cloneNode(true))); return htmlToText(d.innerHTML); };
@@ -1561,6 +1894,18 @@ function openComposer(opts = {}) {
     holder.innerHTML = html || '<div><br></div>';
     ed.prepend(...holder.childNodes);
   };
+  // Switching the From account swaps in that account's signature.
+  $('#cFrom', el).addEventListener('change', (e) => {
+    const next = signatureHTML(e.target.value, { reply: isReply });
+    const cur = ed.querySelector('.sm-sig, .signature');
+    if (cur) {
+      if (next) cur.outerHTML = next; else cur.remove();
+    } else if (next) {
+      let tail = ed.querySelector('.sm-tail');
+      if (!tail) { tail = document.createElement('div'); tail.className = 'sm-tail'; ed.appendChild(tail); }
+      tail.insertAdjacentHTML('afterbegin', next);
+    }
+  });
   const claudeBtn = $('#cClaude', el);
   let aiReq = null;
   const runClaude = async (kind, payload) => {
@@ -2183,7 +2528,7 @@ function settingsModal() {
         <small class="hint">Create a “Desktop app” OAuth client in Google Cloud Console (steps in the README).</small>
       </div>
       <div class="settings-section"><h3>Signature</h3>
-        <div class="field"><textarea id="sSig" rows="4" placeholder="Best,&#10;Alex">${esc(st.signature || '')}</textarea></div>
+        <div id="sSigBody"></div>
       </div>
     </div>
     <div class="modal-foot"><button class="primary" data-close>Done</button></div>`, {
@@ -2200,7 +2545,6 @@ function settingsModal() {
         notifications: $('#sNotif', el).checked,
         loadRemoteImages: $('#sImgs', el).checked,
         theme: $('#sTheme', el).value,
-        signature: $('#sSig', el).value,
       });
       S.secretsStatus = (await api.init()).secretsStatus;
       renderList();
@@ -2277,6 +2621,7 @@ function settingsModal() {
     );
   };
   renderAccs();
+  renderSignatureSettings($('#sSigBody', el));
   $('#sAdd', el).onclick = () => addAccountModal();
   $('#sTheme', el).onchange = (e) => api.setSettings({ theme: e.target.value });
 }
