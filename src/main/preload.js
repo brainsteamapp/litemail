@@ -41,6 +41,10 @@ contextBridge.exposeInMainWorld('api', {
   setSettings: call('settings:set'),
   openExternal: call('open:external'),
   connectorStatus: call('connector:status'),
+  updateStatus: call('update:status'),
+  checkForUpdates: call('update:check'),
+  installUpdate: call('update:install'),
+  openReleases: call('update:releases'),
   copyText: call('clipboard:write'),
   googleSignIn: call('google:signin'),
   googleCancel: call('google:cancel'),
@@ -50,7 +54,7 @@ contextBridge.exposeInMainWorld('api', {
   aiSuggest: call('ai:suggest'),
   aiTest: call('ai:test'),
   on: (ch, fn) => {
-    if (!['mail:changed', 'mail:open', 'ai:chunk', 'connector:draft', 'connector:notice'].includes(ch)) return;
+    if (!['mail:changed', 'mail:open', 'ai:chunk', 'connector:draft', 'connector:notice', 'update:status'].includes(ch)) return;
     ipcRenderer.on(ch, (_e, data) => fn(data));
   },
 });

@@ -26,6 +26,10 @@ releases get signed.
 
 No account yet? Click **Try it with demo data** on the welcome screen.
 
+**Updates:** from 1.2.0 on, LiteMail updates itself. The Windows installer, the `.deb` and the AppImage download
+new versions in the background and ask you to restart. The Windows zip and the Mac app (until releases are signed
+by Apple) tell you when there's a new version and take you to the download. See **Settings → Updates**.
+
 **Coming from Spark Mail** (this app's earlier name)? On first start LiteMail copies your accounts, settings and
 contacts over. On Linux you may have to enter account passwords once more, because the system keyring stores them
 under the app's name; LiteMail tells you which ones.
@@ -231,6 +235,7 @@ src/main/contacts.js    Contacts learned from your mail, autocomplete ranking
 src/main/connector.js   Claude connector: local API (127.0.0.1, token) and the tools behind it
 src/main/migrate.js     One-time copy of data from the app's earlier name (Spark Mail)
 src/main/signature.js   Signatures when sending: per-account choice, embedding images as inline attachments
+src/main/updater.js     Updates from GitHub Releases (electron-updater), or a notice where it can't install
 src/connector/mcp-server.js  The MCP server Claude apps launch (no dependencies; forwards to the app)
 src/main/presets.js     Provider server presets
 src/renderer/           UI (plain HTML/CSS/JS, no build step needed)
@@ -239,7 +244,8 @@ App data is stored in `~/.config/LiteMail/` (on Windows, `%APPDATA%\LiteMail`).
 
 ## Privacy
 LiteMail has no server and collects nothing. It talks only to your mail servers, to Google when you sign in
-with Google, and to Anthropic when you use a Claude feature on an email (with your own API key). Remote images in
+with Google, to Anthropic when you use a Claude feature on an email (with your own API key), and to GitHub to check
+for new versions (turn this off in Settings → Updates). Remote images in
 emails are blocked unless you allow them.
 
 ## License

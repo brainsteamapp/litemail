@@ -83,5 +83,7 @@ To remove the warning:
      - `APPLE_TEAM_ID`: the Team ID from step 4
    - **Variables**: `MAC_SIGNING` = `true`
 
-The next release builds signed and notarized `.dmg` files (notarizing adds a few minutes to the run). Delete the
+The next release builds signed and notarized `.dmg` files (notarizing adds a few minutes to the run). Signed Mac
+copies also install updates by themselves, like Windows and Linux; unsigned ones can only point to the download.
+Mac users on an unsigned version have to download the first signed version once. Delete the
 `MAC_SIGNING` variable to go back to unsigned builds.

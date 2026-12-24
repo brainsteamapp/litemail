@@ -2505,6 +2505,7 @@ function settingsModal() {
         <label class="check"><input type="checkbox" id="sImgs" ${st.loadRemoteImages ? 'checked' : ''}> Load remote images automatically</label>
         <div class="field"><label>Theme</label><select id="sTheme">${['system', 'light', 'dark'].map((t) => `<option ${st.theme === t ? 'selected' : ''} value="${t}">${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></div>
       </div>
+      <div class="settings-section"><h3>Updates</h3><div id="sUpd"></div></div>
       <div class="settings-section"><h3>Claude</h3>
         <label class="check"><input type="checkbox" id="sAi" ${st.aiEnabled !== false ? 'checked' : ''}> Turn on Claude features (summaries, reply suggestions, writing help, Ask Claude)</label>
         <div class="field"><label>Anthropic API key</label>
@@ -2622,6 +2623,8 @@ function settingsModal() {
   };
   renderAccs();
   renderSignatureSettings($('#sSigBody', el));
+  renderUpdateSettings($('#sUpd', el));
+  S.onUpdateStatus = () => { if (el.isConnected) renderUpdateSettings($('#sUpd', el)); else S.onUpdateStatus = null; };
   $('#sAdd', el).onclick = () => addAccountModal();
   $('#sTheme', el).onchange = (e) => api.setSettings({ theme: e.target.value });
 }
@@ -2831,9 +2834,87 @@ async function boot() {
   api.on('connector:notice', (text) => toast(text, { timeout: 6000 }));
   api.on('mail:open', (id) => { if (S.view !== 'inbox') setView('inbox'); setTimeout(() => select(id), 600); });
 
+  api.on('update:status', (u) => { S.update = u; renderUpdateCard(); S.onUpdateStatus?.(u); });
+  api.updateStatus().then((u) => { S.update = u; renderUpdateCard(); });
+
   renderNav();
   if (!S.accounts.length) $('#welcome').classList.remove('hidden');
   else { load(); loadFolders(); }
+}
+
+/* ---------- updates ---------- */
+// A small card above the sidebar footer when a new version is ready (or, where LiteMail can't install it
+// itself, available to download). "Later" hides it until the next version.
+function renderUpdateCard() {
+  const card = $('#updateCard');
+  const u = S.update;
+  const show = u && (u.state === 'ready' || u.state === 'available') && localStorage.getItem('updateLater') !== u.version;
+  card.classList.toggle('hidden', !show);
+  if (!show) { card.innerHTML = ''; return; }
+  const ready = u.state === 'ready';
+  card.innerHTML = `
+    <div class="uc-title">${icon('download', 15)}<span>LiteMail ${esc(u.version)} ${ready ? 'is ready' : 'is available'}</span></div>
+    <div class="uc-actions">
+      <button class="primary" id="ucGo">${ready ? 'Restart to update' : 'Download'}</button>
+      ${u.notes ? '<button class="ghost" id="ucNotes">What’s new</button>' : ''}
+      <button class="ghost" id="ucLater" title="Hide until the next version">Later</button>
+    </div>`;
+  $('#ucGo', card).onclick = () => installUpdate();
+  if (u.notes) $('#ucNotes', card).onclick = () => updateNotesModal(u);
+  $('#ucLater', card).onclick = () => { localStorage.setItem('updateLater', u.version); renderUpdateCard(); };
+}
+async function installUpdate() {
+  const u = S.update;
+  if (u?.state === 'ready') {
+    if (pendingSend) return toast('Wait a few seconds for the message you just sent to go out, then restart.');
+    toast('Restarting to finish the update…', { timeout: 10000 });
+  }
+  await api.installUpdate();
+}
+function updateNotesModal(u) {
+  openModal(`<div class="modal-head"><h2>What’s new in LiteMail ${esc(u.version)}</h2><button class="icon-btn" data-close>${icon('x')}</button></div>
+    <div class="modal-body"><div class="update-notes">${esc(u.notes || 'No details for this version.')}</div></div>
+    <div class="modal-foot"><button class="secondary" data-close>Close</button>
+      <button class="primary" id="unGo">${u.state === 'ready' ? 'Restart to update' : u.state === 'available' ? 'Download' : 'OK'}</button></div>`);
+  $('#unGo').onclick = () => { topModal()?._close(); if (u.state === 'ready' || u.state === 'available') installUpdate(); };
+}
+function updateStatusText(u) {
+  if (!u) return '';
+  const at = u.checkedAt ? new Date(u.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  switch (u.state) {
+    case 'checking': return 'Checking for updates…';
+    case 'none': return `You’re up to date${at ? ` (checked ${at})` : ''}.`;
+    case 'downloading': return `Downloading LiteMail ${u.version}… ${u.percent || 0}%`;
+    case 'ready': return `LiteMail ${u.version} is downloaded. Restart LiteMail to finish updating.`;
+    case 'available': return `LiteMail ${u.version} is available.`;
+    case 'error': return `Couldn’t check for updates: ${u.error || 'unknown error'}`;
+    default: return '';
+  }
+}
+function renderUpdateSettings(box) {
+  const u = S.update || { mode: 'source', state: 'idle', current: '' };
+  const how = {
+    auto: 'New versions download in the background and install when you restart LiteMail.',
+    notify: IS_MAC
+      ? 'LiteMail tells you when there’s a new version, and you download and install it. (Installing by itself needs a signed Mac app.)'
+      : `LiteMail tells you when there’s a new version, and you download and install it. ${/Win/i.test(navigator.platform) ? 'Install with LiteMail-Setup.exe' : 'Use the AppImage or the .deb package'} to get automatic updates.`,
+    source: 'You’re running LiteMail from its source code: to update, run git pull in the LiteMail folder, then restart it.',
+    store: 'The Microsoft Store keeps LiteMail up to date.',
+  }[u.mode] || '';
+  const active = u.mode === 'auto' || u.mode === 'notify';
+  const btn = u.state === 'ready' ? 'Restart to update' : u.state === 'available' ? 'Download' : 'Check now';
+  box.innerHTML = `
+    <div class="upd-row"><div><b>LiteMail ${esc(u.current || '')}</b><small class="hint upd-status ${u.state === 'error' ? 'bad' : ''}">${esc(updateStatusText(u))}</small></div>
+      ${active ? `<button class="${u.state === 'ready' || u.state === 'available' ? 'primary' : 'secondary'}" id="sUpdGo" ${u.state === 'checking' ? 'disabled' : ''}>${btn}</button>` : ''}</div>
+    <small class="hint" style="display:block;margin:6px 0 10px">${esc(how)}</small>
+    ${active ? `<label class="check"><input type="checkbox" id="sUpdAuto" ${S.settings.autoUpdate !== false ? 'checked' : ''}> Check for updates automatically</label>` : ''}
+    ${u.notes && (u.state === 'ready' || u.state === 'available' || u.state === 'downloading') ? '<button class="danger-link upd-notes-link" id="sUpdNotes">What’s new</button>' : ''}`;
+  const go = $('#sUpdGo', box);
+  if (go) go.onclick = () => (u.state === 'ready' || u.state === 'available' ? installUpdate() : api.checkForUpdates());
+  const auto = $('#sUpdAuto', box);
+  if (auto) auto.onchange = async () => { S.settings = await api.setSettings({ autoUpdate: auto.checked }); };
+  const notes = $('#sUpdNotes', box);
+  if (notes) notes.onclick = () => updateNotesModal(u);
 }
 
 boot();

@@ -6,6 +6,7 @@ const store = require('./store');
 const presets = require('./presets');
 const { MailAccount } = require('./mail');
 const { DemoAccount } = require('./demo');
+const { createUpdater } = require('./updater');
 const ai = require('./ai');
 const oauth = require('./oauth');
 const { Contacts } = require('./contacts');
@@ -664,8 +665,14 @@ function registerIpc() {
     if (patch.theme) nativeTheme.themeSource = patch.theme;
     store.saveState(state);
     if ('connectorEnabled' in patch) await connector?.sync();
+    if ('autoUpdate' in patch) updater?.schedule();
     return state.settings;
   });
+
+  handle('update:status', async () => updater?.status() || { mode: 'source', state: 'idle', current: app.getVersion() });
+  handle('update:check', async () => updater?.check({ manual: true }));
+  handle('update:install', async () => updater?.install());
+  handle('update:releases', async () => updater?.openReleases());
 
   handle('connector:status', async () => ({
     ...(connector ? connector.status() : { running: false, activity: [] }),
@@ -750,6 +757,7 @@ function macMenu() {
 if (process.platform === 'win32') app.setAppUserModelId('io.litemail.app');
 const isMac = process.platform === 'darwin';
 let quitting = false;
+let updater = null;
 
 const migratedFrom = migrateFromOldName();
 
@@ -769,8 +777,14 @@ if (!app.requestSingleInstanceLock()) {
     }
     if (state.settings.demo) accountsCfg.push({ id: 'demo', demo: true, name: 'Alex Rivera', email: 'alex@example.com', color: '#8e4ec6' });
     accountsCfg.forEach(startAccount);
+    updater = createUpdater({
+      settings: () => state.settings,
+      send: (s) => win?.webContents.send('update:status', s),
+      beforeInstall: () => { quitting = true; },
+    });
     registerIpc();
     createWindow();
+    updater.schedule();
     startConnector().catch(() => {});
     setInterval(() => tick().catch(() => {}), 30e3);
     setInterval(() => win?.webContents.send('mail:changed', { reason: 'poll' }), 5 * 60e3);

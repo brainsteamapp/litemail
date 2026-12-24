@@ -95,6 +95,7 @@ const DEFAULT_STATE = {
   settings: {
     signature: '', notifications: true, theme: 'system', loadRemoteImages: true, demo: false, smartInbox: true,
     aiEnabled: true, aiModel: 'claude-opus-5-5', aiAutoSummary: false, googleClientId: '', connectorEnabled: false, connectorAllowSend: false,
+    autoUpdate: true,
   },
 };
 
